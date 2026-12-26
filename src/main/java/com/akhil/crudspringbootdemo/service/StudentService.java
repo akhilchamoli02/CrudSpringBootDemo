@@ -21,22 +21,24 @@ public class StudentService {
     }
 
     public Student createStudent(Student student) {
+        student.setDeleted(false);
+        student.setId(null);
         return studentRepository.save(student);
     }
 
     public Student getStudentById(Long id) {
 
-        return studentRepository.findById(id).orElse(null);
+        return studentRepository.findByIdAndDeletedIsFalse(id).orElse(null);
 
     }
 
     public List<Student> getAllStudents() {
-        return studentRepository.findAll();
+        return studentRepository.findAllByDeletedIsFalse();
     }
 
     public Student updateStudent(Long id, Student student) {
 
-        Optional<Student> studentFound = studentRepository.findById(id);
+        Optional<Student> studentFound = studentRepository.findByIdAndDeletedIsFalse(id);
 
         if (studentFound.isEmpty()) {
             return null;
@@ -62,6 +64,20 @@ public class StudentService {
 
         studentRepository.deleteById(id);
 
+        return true;
+    }
+
+    public boolean softDelete(Long id){
+
+        Optional<Student> studentFound = studentRepository.findByIdAndDeletedIsFalse(id);
+        if(studentFound.isEmpty()){
+            return false;
+        }
+
+        Student student = studentFound.get();
+        student.setDeleted(true);
+
+        studentRepository.save(student);
         return true;
     }
 }

@@ -42,7 +42,7 @@ public class StudentController {
     public ResponseEntity<List<Student>> getAllStudents() {
         List<Student> studentList = studentService.getAllStudents();
 
-        return studentList.isEmpty() ? ResponseEntity.ok().build() : ResponseEntity.ok(studentList);
+        return ResponseEntity.ok(studentList);
     }
 
     @PutMapping("/{id}")
@@ -59,7 +59,12 @@ public class StudentController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<String> deleteUser(@PathVariable Long id) {
-
         return studentService.deleteStudent(id) ? ResponseEntity.ok("Student Deleted") : ResponseEntity.notFound().build();
+    }
+
+    @PatchMapping("/{id}")
+    public ResponseEntity<String> softDelete(@PathVariable Long id){
+        return studentService.softDelete(id) ? ResponseEntity.ok("Student Marked Deleted") :
+                ResponseEntity.notFound().build();
     }
 }

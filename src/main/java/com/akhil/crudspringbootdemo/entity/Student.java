@@ -22,6 +22,7 @@ public class Student {
 
     private int age;
     private String course;
+    private boolean deleted;
 
     public Long getId() {
         return id;
@@ -69,6 +70,14 @@ public class Student {
 
     public void setCourse(String course) {
         this.course = course;
+    }
+
+    public boolean isDeleted() {
+        return deleted;
+    }
+
+    public void setDeleted(boolean deleted) {
+        this.deleted = deleted;
     }
 }
 
