@@ -39,14 +39,11 @@ public class StudentMapper {
         return studentResponse;
     }
 
-    public Student updateEntity(StudentRequest studentRequest){
-
-        Student student = new Student();
+    public void updateEntity(StudentRequest studentRequest, Student student){
         student.setName(studentRequest.getName());
         student.setAge(studentRequest.getAge());
         student.setRollNo(studentRequest.getRollNo());
         student.setEmail(studentRequest.getEmail());
         student.setCourse(studentRequest.getCourse());
-        return student;
     }
 }
