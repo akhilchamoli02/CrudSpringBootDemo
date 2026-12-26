@@ -2,6 +2,7 @@ package com.akhil.crudspringbootdemo.service;
 
 import com.akhil.crudspringbootdemo.entity.Student;
 import com.akhil.crudspringbootdemo.repository.StudentRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -12,17 +13,12 @@ import java.util.Optional;
  **/
 
 @Service
+@RequiredArgsConstructor
 public class StudentService {
 
     private final StudentRepository studentRepository;
 
-    public StudentService(StudentRepository studentRepository) {
-        this.studentRepository = studentRepository;
-    }
-
     public Student createStudent(Student student) {
-        student.setDeleted(false);
-        student.setId(null);
         return studentRepository.save(student);
     }
 
@@ -43,6 +39,7 @@ public class StudentService {
         if (studentFound.isEmpty()) {
             return null;
         }
+
         Student newStudent = studentFound.get();
 
         newStudent.setName(student.getName());
@@ -50,7 +47,6 @@ public class StudentService {
         newStudent.setCourse(student.getCourse());
         newStudent.setEmail(student.getEmail());
         newStudent.setRollNo(student.getRollNo());
-
         return studentRepository.save(newStudent);
     }
 
@@ -80,4 +76,5 @@ public class StudentService {
         studentRepository.save(student);
         return true;
     }
+
 }
