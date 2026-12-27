@@ -3,6 +3,7 @@ package com.akhil.crudspringbootdemo.controller;
 import com.akhil.crudspringbootdemo.dto.StudentRequest;
 import com.akhil.crudspringbootdemo.dto.StudentResponse;
 import com.akhil.crudspringbootdemo.service.StudentService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -22,7 +23,7 @@ public class StudentController {
     private final StudentService studentService;
 
     @PostMapping
-    public ResponseEntity<StudentResponse> createStudent(@RequestBody StudentRequest studentRequest) {
+    public ResponseEntity<StudentResponse> createStudent(@Valid @RequestBody StudentRequest studentRequest) {
 
         StudentResponse response = studentService.createStudent(studentRequest);
         return ResponseEntity.
@@ -46,7 +47,7 @@ public class StudentController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<StudentResponse> updateStudent(@PathVariable Long id,
+    public ResponseEntity<StudentResponse> updateStudent(@PathVariable Long id, @Valid
                                                  @RequestBody StudentRequest studentRequest) {
         StudentResponse updatedStudentResponse = studentService.updateStudent(id, studentRequest);
 
