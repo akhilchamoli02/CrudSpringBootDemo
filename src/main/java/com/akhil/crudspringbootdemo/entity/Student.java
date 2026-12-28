@@ -25,6 +25,7 @@ public class Student {
 
     @Column(unique = true)
     private String email;
+
     private int age;
     private String course;
     private boolean deleted;
