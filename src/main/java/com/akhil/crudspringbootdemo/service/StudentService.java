@@ -3,6 +3,7 @@ package com.akhil.crudspringbootdemo.service;
 import com.akhil.crudspringbootdemo.dto.StudentRequest;
 import com.akhil.crudspringbootdemo.dto.StudentResponse;
 import com.akhil.crudspringbootdemo.entity.Student;
+import com.akhil.crudspringbootdemo.exception.ResourceNotFoundException;
 import com.akhil.crudspringbootdemo.mapper.StudentMapper;
 import com.akhil.crudspringbootdemo.repository.StudentRepository;
 import lombok.RequiredArgsConstructor;
@@ -31,9 +32,11 @@ public class StudentService {
 
     public StudentResponse getStudentById(Long id) {
 
-        Student student =  studentRepository.findByIdAndDeletedIsFalse(id).orElse(null);
+        Student student =  studentRepository.
+                findByIdAndDeletedIsFalse(id).
+                orElseThrow(()-> new ResourceNotFoundException("Student with id "+id+" not found."));
 
-        return student == null ? null : studentMapper.mapToResponse(student);
+        return studentMapper.mapToResponse(student);
 
     }
 
@@ -49,41 +52,35 @@ public class StudentService {
 
     public StudentResponse updateStudent(Long id, StudentRequest studentRequest){
 
-        Student student = studentRepository.findByIdAndDeletedIsFalse(id).orElse(null);
-        if(student == null){
-            return null;
-        }
+      Student student = studentRepository.
+                findByIdAndDeletedIsFalse(id).
+                orElseThrow(()-> new ResourceNotFoundException("Student with id "+id+" not found."));
 
         studentMapper.updateEntity(studentRequest, student);
+
         studentRepository.save(student);
+
         return studentMapper.mapToResponse(student);
     }
 
-    public boolean deleteStudent(Long id) {
+    public void deleteStudent(Long id) {
 
-        boolean isStudent = studentRepository.existsById(id);
-
-        if (!isStudent) {
-            return false;
-        }
+        Student student = studentRepository.
+                findById(id).
+                orElseThrow(()-> new ResourceNotFoundException("Student with id "+id+" not found."));
 
         studentRepository.deleteById(id);
-
-        return true;
     }
 
-    public boolean softDelete(Long id){
+    public void softDelete(Long id){
 
-        Optional<Student> studentFound = studentRepository.findByIdAndDeletedIsFalse(id);
-        if(studentFound.isEmpty()){
-            return false;
-        }
+        Student student = studentRepository.
+                findByIdAndDeletedIsFalse(id).
+                orElseThrow(()-> new ResourceNotFoundException("Student with id "+id+" not found."));
 
-        Student student = studentFound.get();
         student.setDeleted(true);
 
         studentRepository.save(student);
-        return true;
     }
 
 }

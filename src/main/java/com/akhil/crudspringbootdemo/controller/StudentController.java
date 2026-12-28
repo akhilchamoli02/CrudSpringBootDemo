@@ -34,10 +34,8 @@ public class StudentController {
 
     @GetMapping("/{id}")
     public ResponseEntity<StudentResponse> getStudentById(@PathVariable Long id) {
-
         StudentResponse response = studentService.getStudentById(id);
-        return response == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(response);
-
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping
@@ -49,20 +47,23 @@ public class StudentController {
     @PutMapping("/{id}")
     public ResponseEntity<StudentResponse> updateStudent(@PathVariable Long id, @Valid
                                                  @RequestBody StudentRequest studentRequest) {
+
         StudentResponse updatedStudentResponse = studentService.updateStudent(id, studentRequest);
 
-        return updatedStudentResponse == null ? ResponseEntity.notFound().build() :
-                ResponseEntity.ok(updatedStudentResponse);
+        return ResponseEntity.ok(updatedStudentResponse);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<String> deleteUser(@PathVariable Long id) {
-        return studentService.deleteStudent(id) ? ResponseEntity.ok("Student Deleted") : ResponseEntity.notFound().build();
+
+        studentService.deleteStudent(id);
+        return ResponseEntity.ok("Student Deleted");
+
     }
 
     @PatchMapping("/{id}")
     public ResponseEntity<String> softDelete(@PathVariable Long id){
-        return studentService.softDelete(id) ? ResponseEntity.ok("Student Marked Deleted") :
-                ResponseEntity.notFound().build();
+        studentService.softDelete(id) ;
+        return ResponseEntity.ok("Student Marked Deleted");
     }
 }
