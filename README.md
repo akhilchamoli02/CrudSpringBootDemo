@@ -18,8 +18,9 @@ src/main/java/com/akhil/crudspringbootdemo/
   service/      StudentService
   repository/   StudentRepository
   entity/       Student
-  dto/          StudentRequest, StudentResponse
+  dto/          StudentRequest, StudentResponse, ExceptionDto, ValidationExceptionDto
   mapper/       StudentMapper
+  exception/    GlobalExceptionHandler, ResourceNotFoundException
 ```
 
 Request flow: Controller → Service → Repository → Database
@@ -28,10 +29,10 @@ Request flow: Controller → Service → Repository → Database
 
 | Method | Path | Description | Responses |
 |---|---|---|---|
-| POST | `/api/students` | Create a student | 201 |
+| POST | `/api/students` | Create a student | 201, 400 |
 | GET | `/api/students` | List students that are not soft deleted | 200 (`[]` if none) |
 | GET | `/api/students/{id}` | Get one student | 200, 404 |
-| PUT | `/api/students/{id}` | Update a student | 200, 404 |
+| PUT | `/api/students/{id}` | Update a student | 200, 400, 404 |
 | PATCH | `/api/students/{id}` | Soft delete | 200, 404 |
 | DELETE | `/api/students/{id}` | Permanent delete | 200, 404 |
 
@@ -86,6 +87,33 @@ Sample request body:
 | POST changed to 200 during refactor | Wrong status | Return 201 |
 | Dates set by hand | Soft delete missed `lastUpdateDate` | Hibernate timestamp annotations |
 
+## Validation
+
+Requires `spring-boot-starter-validation` and `@Valid` on the `@RequestBody`. Without `@Valid`, the constraints are not checked.
+
+| Annotation | Rejects |
+|---|---|
+| `@NotNull` | `null` |
+| `@NotEmpty` | `null` and empty values |
+| `@NotBlank` | `null`, empty and whitespace-only text |
+
+- `@Email` accepts an empty string, so pair it with `@NotBlank`.
+- A missing `int` becomes 0. A missing `Integer` stays `null`, so `@NotNull` can catch it.
+
+## Exception handling
+
+`@RestControllerAdvice` handles exceptions from all controllers in one place.
+
+| Exception | Status | State |
+|---|---|---|
+| `MethodArgumentNotValidException` | 400 with field errors | Done |
+| `ResourceNotFoundException` | 404 | Done |
+| `DataIntegrityViolationException` | 409 | To do |
+| Any other `Exception` | 500 with a generic message | Done |
+
+- Do not return `ex.getMessage()` for unexpected errors. It can expose SQL and constraint names.
+- The catch-all handler also turns malformed JSON and `/students/abc` into 500. Extending `ResponseEntityExceptionHandler` fixes this; then override `handleMethodArgumentNotValid` instead of declaring a separate handler for it.
+
 ## JPA and Hibernate
 
 **Why does `save()` sometimes insert and sometimes update?**
@@ -106,6 +134,18 @@ private LocalDateTime lastUpdateDate;
 
 **`@Transactional`:** runs a method in one transaction, so its database work commits or rolls back together. By default, rollback happens for unchecked exceptions and errors, not checked exceptions.
 
+**What does `merge` return?** A managed instance with the given object's values copied onto it, not the object passed in. `persist` makes the given object itself managed.
+
+**Updating without `save()`:** inside `@Transactional`, a loaded entity is managed, so dirty checking writes its changes at commit. This project does not use it yet and calls `save()`.
+
+**What happens with 1 lakh students?** `findAll...` loads every row and builds 1 lakh entities and DTOs, which can cause long GC pauses or `OutOfMemoryError`. Use pagination:
+
+- Repository: `Page<Student> findAllByDeletedIsFalse(Pageable pageable)`
+- Map with `page.map(studentMapper::mapToResponse)` and return `PagedModel` or a custom DTO
+- Cap the size with `spring.data.web.pageable.max-page-size=100`
+- `Page` runs a count query; `Slice` does not
+- Large offsets are slow. For deep pages use keyset pagination: `WHERE id > :lastId ORDER BY id LIMIT 20`
+
 ## DTOs
 
 **Why use them?** They separate the API from the database entity, so clients cannot set fields such as `id` or `deleted`.
@@ -120,6 +160,20 @@ private LocalDateTime lastUpdateDate;
 **In production:** often separate create and update requests, records on newer Java versions, and MapStruct or hand-written mappers. Follow the codebase's convention.
 
 **Is a DTO a dependency?** No. It only holds data, so it is not a Spring bean. Jackson creates request DTOs from JSON, and the mapper creates response DTOs with `new`.
+
+**Map in the controller or the service?** Both are valid. This project maps in the service: the entity stays out of the web layer and the controller only handles HTTP. The cost is that the service depends on the API's DTOs.
+
+## Java concepts
+
+**How does `updateEntity` work when it returns `void`?** Java passes the reference by value. The mapper gets a copy of the reference to the same object, so its setters change that object. Assigning `student = new Student()` inside the method would only repoint the local copy.
+
+**Is `Student` mutable?** Yes: it has setters and no `final` fields.
+
+**How to make a class immutable:** make it `final`, use `private final` fields set in the constructor, add no setters and copy mutable fields defensively.
+
+**Can a JPA entity be immutable?** Only partly. JPA needs a non-`final` class and a no-argument constructor. Without setters, an update means building a new object with the same `id` and calling `save()`. Keep entities mutable and consider records for DTOs.
+
+**Coupling:** how much one class depends on another. Tight coupling creates a concrete dependency itself; loose coupling receives an abstraction from outside. Cohesion is how closely the contents of one class belong together. Aim for low coupling and high cohesion.
 
 ## Lombok
 
@@ -193,13 +247,42 @@ Merge → build and test → scan → build Docker image → deploy to dev, QA a
 - Health checks with Actuator, plus central logs and metrics
 - Schema changes with Flyway or Liquibase rather than `ddl-auto=update`
 
+## Interview questions
+
+**Architecture and DI**
+
+1. **What happens on `POST /api/students`?** `DispatcherServlet` routes it, Jackson builds the request DTO, `@Valid` checks it, the service maps and saves it, and the response returns with 201.
+2. **Why separate layers?** The controller handles HTTP, the service holds business logic and the repository handles data access.
+3. **How does injection work without `@Autowired`?** Lombok generates a constructor, and Spring uses a single constructor automatically.
+4. **Why constructor injection?** `final` fields, explicit dependencies and easy testing.
+5. **`@Component`, `@Service`, `@Repository`, `@RestController`?** A generic bean; business logic; data access with exception translation; `@Controller` plus `@ResponseBody`.
+
+**DTOs and REST**
+
+6. **Why not expose the entity?** To separate the API from the database and protect fields such as `id` and `deleted`.
+7. **`PUT` vs `PATCH`?** `PUT` replaces a resource, `PATCH` changes part of it. Soft delete changes one flag, though `DELETE` would express the intent better.
+8. **Why 201?** It says a resource was created.
+9. **`@PathVariable`, `@RequestParam`, `@RequestBody`?** URL path, query string or form data, and request body.
+
+**JPA**
+
+10. **How does `findByIdAndDeletedIsFalse` work?** Spring Data derives the query from the method name.
+11. **Why no repository implementation?** Spring Data creates a proxy at runtime.
+12. **`GenerationType.IDENTITY`?** The database generates the ID.
+13. **Why avoid `ddl-auto=update` in production?** Schema changes are unreviewed and unversioned. Use Flyway or Liquibase.
+14. **Two requests create the same email?** The unique constraint allows one. The other fails, currently with 500; it should be 409.
+
 ## To do
 
-- [ ] Request validation (`spring-boot-starter-validation`, `@Valid`, `@NotBlank`, `@Email`)
-- [ ] Global exception handling with `@RestControllerAdvice`
+- [x] Request validation
+- [x] Global exception handling with `@RestControllerAdvice`
+- [x] Make `updateEntity` update the loaded entity
 - [ ] Return 409 for a duplicate email
+- [ ] Move the database password to `${DB_PASSWORD}`
+- [ ] Change `age` to `Integer` with `@NotNull`
+- [ ] Remove unused imports
 - [ ] Decide whether to keep permanent delete
-- [ ] Make `updateEntity` update the loaded entity
+- [ ] `@Transactional`
 - [ ] Pagination
 - [ ] Unit and controller tests
 - [ ] Actuator, Dockerfile, Docker Compose, CI build
