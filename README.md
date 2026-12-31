@@ -21,6 +21,7 @@ src/main/java/com/akhil/crudspringbootdemo/
   dto/          StudentRequest, StudentResponse, ExceptionDto, ValidationExceptionDto
   mapper/       StudentMapper
   exception/    GlobalExceptionHandler, ResourceNotFoundException
+  filter/       LoggingFilter
 ```
 
 Request flow: Controller → Service → Repository → Database
@@ -113,6 +114,75 @@ Requires `spring-boot-starter-validation` and `@Valid` on the `@RequestBody`. Wi
 
 - Do not return `ex.getMessage()` for unexpected errors. It can expose SQL and constraint names.
 - The catch-all handler also turns malformed JSON and `/students/abc` into 500. Extending `ResponseEntityExceptionHandler` fixes this; then override `handleMethodArgumentNotValid` instead of declaring a separate handler for it.
+
+## Filters and interceptors
+
+`Request -> Filter -> DispatcherServlet -> Interceptor -> Controller`
+
+This project has a `LoggingFilter` for demonstration. It has no interceptor yet.
+
+| | Filter | Interceptor |
+|---|---|---|
+| Belongs to | Servlet container | Spring MVC |
+| Interface | `Filter` | `HandlerInterceptor` |
+| Methods | `init`, `doFilter`, `destroy` | `preHandle`, `postHandle`, `afterCompletion` |
+| Knows the target handler | No | Yes |
+| Can wrap the request or response | Yes | No |
+| Typical use | Authentication, CORS, request IDs, logging | Handler-aware checks and logging |
+
+**Interceptor methods**
+
+- `preHandle` runs before the controller. Returning `false` stops the request.
+- `postHandle` runs after the controller returns. It is skipped if the controller throws. With `@ResponseBody` or `ResponseEntity`, the response is usually already written.
+- `afterCompletion` runs at the end, even after an exception, provided that interceptor's `preHandle` returned `true`.
+
+**Example** (not part of the project yet):
+
+```java
+@Component
+public class TimingInterceptor implements HandlerInterceptor {
+
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        request.setAttribute("startTime", System.currentTimeMillis());
+        return true;
+    }
+
+    @Override
+    public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
+                                Object handler, Exception ex) {
+        long start = (long) request.getAttribute("startTime");
+        System.out.println(request.getRequestURI() + " took " + (System.currentTimeMillis() - start) + " ms");
+    }
+}
+```
+
+An interceptor must be registered:
+
+```java
+@Configuration
+@RequiredArgsConstructor
+public class WebConfig implements WebMvcConfigurer {
+
+    private final TimingInterceptor timingInterceptor;
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(timingInterceptor).addPathPatterns("/api/**");
+    }
+}
+```
+
+**Filter questions**
+
+- **What if `chain.doFilter` is not called?** The request never reaches the controller, so the filter must write the response.
+- **How to order or limit filters?** `@Order`, or `FilterRegistrationBean` with `setOrder` and `addUrlPatterns`.
+- **What is `OncePerRequestFilter`?** A Spring base class that guards against running twice for one request.
+- **Does `@RestControllerAdvice` catch filter exceptions?** Normally no, because filters run outside `DispatcherServlet`.
+- **Can a filter read the request body?** The stream is normally read once, so a wrapper must cache it. Not a default practice: it costs memory and can log sensitive data.
+- **How to add the request ID to every log line?** Put it in MDC and remove it in `finally`.
+
+**UUID:** a 128-bit identifier generated without a central counter, with a negligible chance of repeating. The filter uses it to match the entry and exit logs of a request.
 
 ## JPA and Hibernate
 
