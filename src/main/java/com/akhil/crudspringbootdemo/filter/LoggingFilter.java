@@ -24,7 +24,7 @@ public class LoggingFilter implements Filter {
         UUID requestId = UUID.randomUUID();
         Long currentTime = System.currentTimeMillis();
 
-        httpServletResponse.setHeader("requestId", String.valueOf(requestId));
+        httpServletResponse.setHeader("X-Request-ID", String.valueOf(requestId));
         System.out.println(LocalDateTime.now() + " User has hit " + httpServletRequest.getMethod() + " method " + httpServletRequest.getRequestURI() + " with request id " + requestId + ".");
 
         try {
